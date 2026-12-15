@@ -1,1 +1,2 @@
 # hobby
+อยากลอง vibecode 
