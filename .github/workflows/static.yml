@@ -1,43 +1,163 @@
-# Simple workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="ภาพดอกบัวบานแบบหนาแน่นจากตัวอักษร แพรบัว บนพื้นมืด มีเกสรสีทองและการไล่ระดับสีให้ดูมีมิติ">
+<title>แพรบัว</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #15100f;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font-family: 'Sarabun', system-ui, sans-serif;
+}
+.art {
+  max-width: 100%;
+  overflow: auto;
+}
+pre {
+  margin: 0;
+  font-family: 'Courier New', 'Sarabun', monospace;
+  font-size: 12px;
+  line-height: 1;
+  white-space: pre;
+}
+pre span.lit { text-shadow: 0 0 5px rgba(242, 167, 190, 0.35); }
+</style>
+</head>
+<body>
+<div class="art"><pre id="lotus" aria-label="ดอกบัวบานจากตัวอักษร แพรบัว"></pre></div>
 
-on:
-  # Runs on pushes targeting the default branch
-  push:
-    branches: ["lotusforsomeone"]
+<script>
+const W = 72;
+const H = 42;
+const S = 41 / 72;            // column -> visual X scale
+const WORDS = ["แ", "พ", "ร", "บั", "ว"];
+const DIM = ["#5a4236", "#4f4433", "#4c5a3c", "#6a4456", "#3e3432", "#7a5560"];
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
+// Shading palettes: [dark, light]
+const PAL = {
+  p:    ["#8a3d5c", "#ffd3e1"],  // petals
+  q:    ["#5e2440", "#e77fa3"],  // bowl
+  back: ["#3a1d2a", "#7a3f58"],  // back petals
+  g:    ["#8a5a16", "#ffe59a"],  // stamens (gold)
+  s:    ["#2f5426", "#d4f5ae"]   // stem and leaves (light green)
+};
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+// Ellipses in visual units: X = column * S, Y = row * 2 * S
+// Order = draw priority (earlier wins)
+const ELL = [
+  { cx: 20,   cy: 15.5, th: -90,  a: 2.6, b: 1.8, cls: "g" },    // stamens
+  { cx: 20,   cy: 18,   th: -90,  a: 8,   b: 4.5, cls: "p" },    // center petal
+  { cx: 16,   cy: 20.3, th: -125, a: 7,   b: 3.8, cls: "p" },    // inner left
+  { cx: 24,   cy: 20.3, th: -55,  a: 7,   b: 3.8, cls: "p" },    // inner right
+  { cx: 13.2, cy: 24.2, th: -165, a: 7,   b: 3.2, cls: "p" },    // outer left
+  { cx: 26.8, cy: 24.2, th: -15,  a: 7,   b: 3.2, cls: "p" },    // outer right
+  { cx: 20,   cy: 28,   th: 0,    a: 10,  b: 2.5, cls: "q" },    // bowl
+  { cx: 12,   cy: 38,   th: -160, a: 6,   b: 2.2, cls: "s" },    // left leaf
+  { cx: 28,   cy: 40,   th: -20,  a: 6,   b: 2.2, cls: "s" },    // right leaf
+  { cx: 20,   cy: 22,   th: -90,  a: 11,  b: 8,   cls: "back" }   // back layer
+];
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
+// Returns normalized distance d (0 = center, 1 = edge) or -1 if outside
+function ellDist(e, X, Y) {
+  const t = e.th * Math.PI / 180;
+  const dx = X - e.cx, dy = Y - e.cy;
+  const u = dx * Math.cos(t) + dy * Math.sin(t);
+  const v = -dx * Math.sin(t) + dy * Math.cos(t);
+  const d = Math.sqrt((u * u) / (e.a * e.a) + (v * v) / (e.b * e.b));
+  return d <= 1 ? d : -1;
+}
 
-jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload entire repository
-          path: '.'
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+function hex(h) {
+  return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+function mix(aHex, bHex, t) {
+  t = Math.min(1, Math.max(0, t));
+  const a = hex(aHex), b = hex(bHex);
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+// deterministic random so the texture is stable across reloads
+let seed = 7;
+function rnd() {
+  seed = (seed * 16807) % 2147483647;
+  return seed / 2147483647;
+}
+
+function render() {
+  const lines = [];
+  for (let r = 0; r < H; r++) {
+    const Y = r * 2 * S;
+    let line = "";
+    for (let c = 0; c < W; c++) {
+      const X = c * S;
+      let ch = null, color = null, op = 1, lit = false;
+
+      // stem: straight down from the bowl into the water
+      if (Math.abs(X - 20) < 0.35 && Y >= 30 && Y <= 44) {
+        ch = "|";
+        const t = 0.3 + 0.7 * ((Y - 30) / 14);
+        color = mix(PAL.s[0], PAL.s[1], 0.5 + 0.3 * t);
+        lit = true;
+      } else {
+        for (const e of ELL) {
+          const d = ellDist(e, X, Y);
+          if (d < 0) continue;
+          const key = e.cls;
+          const [dark, light] = PAL[key];
+          // depth: brighter toward the center and toward the top
+          let t = 0.55 * (1 - d) + 0.45 * (1 - Y / 46);
+          // slight left-to-right falloff
+          t += -0.08 * ((X - 20) / 10);
+          if (key === "back") t = 0.4 * (1 - d) + 0.3 * (1 - Y / 46);
+          color = mix(dark, light, t);
+          if (e.cls === "s") ch = "ใ";
+          else if (e.cls === "g") ch = WORDS[(r + c) % WORDS.length];
+          else ch = WORDS[(r * 3 + c) % WORDS.length];
+          lit = key !== "back";
+          if (key === "back") op = 0.8;
+          break;
+        }
+      }
+
+      if (!ch) {
+        // dim background texture
+        if (rnd() < 0.9) {
+          ch = WORDS[Math.floor(rnd() * WORDS.length)];
+          color = DIM[Math.floor(rnd() * DIM.length)];
+          op = 0.45 + rnd() * 0.45;
+        } else {
+          ch = " ";
+        }
+      }
+
+      if (ch === " ") {
+        line += " ";
+      } else {
+        const cls = lit ? ' class="lit"' : "";
+        line += `<span${cls} style="color:${color};opacity:${op.toFixed(2)}">${ch}</span>`;
+      }
+    }
+    lines.push(line);
+  }
+  document.getElementById("lotus").innerHTML = lines.join("\n");
+}
+
+render();
+</script>
+</body>
+</html>
