@@ -1,2 +1,0 @@
-# hobby
-vibecoded
